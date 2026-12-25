@@ -25,8 +25,8 @@ const unlocked = () => { let n = 0; while (n < LEVELS.length - 1 && save[n] > 0)
 
 function resize() {
   const r = cv.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1); cv.width = r.width * dpr; cv.height = r.height * dpr;
-  const old = G; S = Math.min(r.height / 560, r.width / 540); W = r.width / S; H = r.height / S; G = H - 44;
-  homeTop = 0; if (mode === 'home') { G = H - $('stops').offsetHeight / S - 34; G = Math.max(G, $('go').getBoundingClientRect().bottom / S + 195); if (W < 900) homeTop = Math.min(G - 200, $('go').getBoundingClientRect().bottom / S + 70); }
+  const old = G; S = Math.min(r.height / 560, r.width / (mode === 'home' && r.width > 560 ? 900 : 540)); W = r.width / S; H = r.height / S; G = H - 44;
+  homeTop = 0; if (mode === 'home') { G = H - $('stops').offsetHeight / S - 34; G = Math.max(G, $('go').getBoundingClientRect().bottom / S + 195); if (W < 901) homeTop = Math.min(G - 200, $('go').getBoundingClientRect().bottom / S + 70); }
   if (g) { const d = G - old; g.P.y += d; if (g.P.ty != null) g.P.ty += d; for (const l of [g.houses, g.obs, g.gifts, g.bits]) for (const o of l) { if ('y' in o) o.y += d; if ('ty' in o) o.ty += d; if ('y0' in o) o.y0 += d; if ('top' in o) o.top += d; } }
 }
 const yMin = () => homeTop || Math.max(122, G - 496), yMax = () => G - 195;
@@ -105,7 +105,7 @@ function update(dt) {
   if (dy) p.ty = null;
   const want = p.ty != null ? Math.max(-430, Math.min(430, (p.ty - p.y) * 9)) : dy * 370; p.vy += (want - p.vy) * Math.min(1, dt * 10);
   let push = 0; if (g.wind) { g.wind.t += dt; if (g.wind.t > 2) g.wind = null; else if (g.wind.t > 0) push = g.wind.dir * 150; }
-  p.y += (p.vy + push) * dt; if (p.ty != null) p.ty += push * .6 * dt; p.x = mode === 'home' ? W * (W < 900 ? cv.clientWidth > 560 ? .5 : .3 : .7) : Math.max(80, Math.min(W * .55, p.x + dx * 260 * dt));
+  p.y += (p.vy + push) * dt; if (p.ty != null) p.ty += push * .6 * dt; p.x = mode === 'home' ? W * (W < 901 ? cv.clientWidth > 560 ? .5 : .3 : .7) : Math.max(80, Math.min(W * .55, p.x + dx * 260 * dt));
   if (p.y < yMin()) { p.y = yMin(); p.vy = 0; } if (p.y > yMax()) { p.y = yMax(); p.vy = 0; }
 
   // case e pupazzi
@@ -160,7 +160,7 @@ function render() {
   c.save(); skyFill(c, lv, W + 20, H); c.restore();
   for (let i = 0; i < 70; i++) { const x = ((rnd(i) * (W + 40) - g.scroll * .01) % (W + 40) + W + 40) % (W + 40); c.globalAlpha = .3 + .5 * Math.abs(Math.sin(t * .8 + i)); disc(c, '#fff', x, rnd(i + 99) * H * .5, 1 + rnd(i + 7) * 1.4); } c.globalAlpha = 1;
   if (lv === 7) for (let k = 0; k < 2; k++) { c.fillStyle = k ? '#7dffc822' : '#b48cff22'; c.beginPath(); for (let x = -20; x <= W + 40; x += 40) c.lineTo(x, 90 + k * 60 + Math.sin(x / 170 + t * .3 + k) * 34); for (let x = W + 40; x >= -20; x -= 40) c.lineTo(x, 230 + k * 60 + Math.sin(x / 130 + t * .25 + k) * 40); c.fill(); }
-  const r = Math.min(84, W * .11), home = mode === 'home'; moonClock(c, W * (home ? .8 : W < 700 ? .5 : .7), home ? (W < 900 ? yMin() - 60 : 125) : yMin() > 260 ? yMin() - 70 : yMin() + 48, r, g.min);
+  const r = Math.min(84, W * .11), home = mode === 'home'; moonClock(c, W * (home ? .8 : W < 700 ? .5 : .7), home ? (W < 901 ? yMin() - 60 : 125) : yMin() > 260 ? yMin() - 70 : yMin() + 48, r, g.min);
   hills(C.far, 74, 20, .05, 24);
   const span = W + 760, lx = span - 380 - ((g.scroll * .09 + W * .22) % span); c.save(); c.translate(lx, G - 40); c.scale(.95, .95); LANDMARKS[lv](c); c.restore();
   if (lv === 2 || lv === 7) hills(C.mid, 46, 16, .2, 20); else skyline(C.mid, .2, lv * 50, 34, 96);
