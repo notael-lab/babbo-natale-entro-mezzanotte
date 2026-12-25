@@ -22,11 +22,17 @@
     <button id="pause" aria-label="Pausa"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
   </div>
 
+  <p id="hint" hidden></p>
+
   <section id="home">
     <header>
       <h1>Babbo Natale entro mezzanotte</h1>
       <p>Otto città, un solo sacco. Sorvola i tetti, centra i camini con la stella e consegna tutti i regali prima dei dodici rintocchi.</p>
-      <button id="go" class="big">Parti</button>
+      <div id="start">
+        <button id="go" class="big">Parti</button>
+        <div id="modes" role="group" aria-label="Modalità" aria-describedby="about"><button id="normal">Normale</button><button id="easy">Facile</button></div>
+        <p id="about"></p>
+      </div>
     </header>
     <nav id="stops" aria-label="Scegli la città"></nav>
   </section>
@@ -41,10 +47,6 @@
     </div>
   </section>
 </main>
-<div id="pad">
-  <p>Trascina sul cielo per volare</p>
-  <button id="drop">Lascia il regalo</button>
-</div>
 <script src="js/art.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/game.js"></script>

@@ -8,9 +8,11 @@ Un gioco natalizio per browser: pilota la slitta sopra i tetti di otto città, c
 
 | | Computer | Telefono |
 |---|---|---|
-| Volare | Frecce o WASD | Trascina il dito |
-| Lasciare un regalo | Spazio o clic | Pulsante "Lascia il regalo" |
+| Volare | Mouse, frecce o WASD | Trascina il dito |
+| Lasciare un regalo | Clic o Spazio | Tocca ovunque, anche con un secondo dito |
 | Pausa | Esc o P | Pulsante in alto |
+
+In modalità **Facile** i regali partono da soli quando voli basso sopra un camino, ne servono un quarto in meno e gli urti costano la metà.
 
 ## Regole
 

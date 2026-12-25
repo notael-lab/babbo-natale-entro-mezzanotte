@@ -2,15 +2,16 @@
 /* need: regali da consegnare · v: velocità · T: secondi reali dalle 23:00 a mezzanotte
    want: quota di case in attesa · cw: larghezza camino · obs: ostacolo → secondi medi tra due comparse */
 const LEVELS = [
-  { need: 12, v: 185, T: 80, want: .7, cw: 60, obs: { bird: 4 }, tip: 'Stormi di gabbiani volano controvento. Passaci sopra o sotto.', aim: 1 },
-  { need: 15, v: 200, T: 80, want: .66, cw: 58, obs: { bird: 6, lantern: 3.6 }, tip: 'Le lanterne di carta salgono lente dai tetti: non farti chiudere il passaggio.', aim: 1 },
-  { need: 18, v: 212, T: 80, want: .62, cw: 56, obs: { bird: 4.4, lantern: 9, wind: 8 }, tip: 'Le raffiche del deserto spingono la slitta in alto o in basso: guarda le scie e contrasta.', aim: 1 },
+  { need: 12, v: 185, T: 80, want: .7, cw: 60, obs: { bird: 4 }, tip: 'Stormi di gabbiani volano controvento. Passaci sopra o sotto.' },
+  { need: 15, v: 200, T: 80, want: .66, cw: 58, obs: { bird: 6, lantern: 3.6 }, tip: 'Le lanterne di carta salgono lente dai tetti: non farti chiudere il passaggio.' },
+  { need: 18, v: 212, T: 80, want: .62, cw: 56, obs: { bird: 4.4, lantern: 9, wind: 8 }, tip: 'Le raffiche del deserto spingono la slitta in alto o in basso: guarda le scie e contrasta.' },
   { need: 20, v: 224, T: 80, want: .6, cw: 54, obs: { bird: 4, tower: 5 }, tip: 'Tra i tetti spuntano antenne altissime: l’unica via è passarci sopra.' },
   { need: 22, v: 235, T: 80, want: .58, cw: 52, obs: { bird: 5, tower: 9, rocket: 3 }, tip: 'Fuochi d’artificio! Il cerchio tratteggiato mostra dove scoppieranno.' },
   { need: 24, v: 246, T: 80, want: .56, cw: 50, obs: { bird: 7, tower: 10, storm: 4.2, wind: 12 }, tip: 'Le nubi lanciano fulmini: quando compare la linea tratteggiata, stai per essere colpito.' },
-  { need: 26, v: 258, T: 80, want: .54, cw: 48, obs: { bird: 6, tower: 7, plane: 5, rocket: 8 }, tip: 'Gli aerei sfrecciano veloci. Il triangolo rosso a destra indica a che quota arrivano.' },
-  { need: 30, v: 270, T: 84, want: .54, cw: 46, obs: { snowman: 1, storm: 8, wind: 11, plane: 10, lantern: 8 }, tip: 'I pupazzi di neve sui tetti si sono ribellati e tirano palle di neve. È l’ultima fatica!' },
+  { need: 25, v: 258, T: 80, want: .54, cw: 48, obs: { bird: 6, tower: 7, plane: 5, rocket: 8 }, tip: 'Gli aerei sfrecciano veloci. Il triangolo rosso a destra indica a che quota arrivano.' },
+  { need: 26, v: 270, T: 84, want: .54, cw: 46, obs: { snowman: 1, storm: 8, wind: 11, plane: 10, lantern: 8 }, tip: 'I pupazzi di neve sui tetti si sono ribellati e tirano palle di neve. È l’ultima fatica!' },
 ];
+const EDGE = 14; // tolleranza ai lati del camino
 const COST = { hit: 4, miss: 1 }, GRAV = 760, SIZE = { bird: 17, lantern: 26, storm: 40, plane: 15, ball: 12, cookie: 26, bell: 26 };
 
 const $ = id => document.getElementById(id), cv = $('view'), ctx = cv.getContext('2d');
@@ -21,20 +22,22 @@ const keys = {};
 let save = [];
 try { save = JSON.parse(localStorage.getItem('bn-stelle')) || []; } catch (e) {}
 if (!Array.isArray(save)) save = [];
+let easy = false; try { easy = localStorage.getItem('bn-facile') === '1'; } catch (e) {}
 const unlocked = () => { let n = 0; while (n < LEVELS.length - 1 && save[n] > 0) n++; return n; };
 
 function resize() {
   const r = cv.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1); cv.width = r.width * dpr; cv.height = r.height * dpr;
   const old = G; S = Math.min(r.height / 560, r.width / (mode === 'home' && r.width > 560 ? 900 : 540)); W = r.width / S; H = r.height / S; G = H - 44;
-  homeTop = 0; if (mode === 'home') { G = H - $('stops').offsetHeight / S - 34; G = Math.max(G, $('go').getBoundingClientRect().bottom / S + 195); if (W < 901) homeTop = Math.min(G - 200, $('go').getBoundingClientRect().bottom / S + 70); }
+  homeTop = 0; if (mode === 'home') { G = H - $('stops').offsetHeight / S - 34; G = Math.max(G, $('start').getBoundingClientRect().bottom / S + 195); if (W < 901) homeTop = Math.min(G - 200, $('start').getBoundingClientRect().bottom / S + 70); }
   if (g) { const d = G - old; g.P.y += d; if (g.P.ty != null) g.P.ty += d; for (const l of [g.houses, g.obs, g.gifts, g.bits]) for (const o of l) { if ('y' in o) o.y += d; if ('ty' in o) o.ty += d; if ('y0' in o) o.y0 += d; if ('top' in o) o.top += d; } }
 }
 const yMin = () => homeTop || Math.max(122, G - 496), yMax = () => G - 195;
 
 function fresh(i) {
-  lv = i; L = LEVELS[i];
-  g = { t: 0, min: 0, done: 0, scroll: 0, last: 0, streak: 0, inv: 0, shield: 0, cool: 0, shake: 0, over: 0, bong: 0, P: { x: W * .27, y: (yMin() + yMax()) / 2, vy: 0, ty: null }, houses: [], obs: [], gifts: [], bits: [], next: {}, wind: null, bonus: 9, k: 0 };
+  lv = i; L = { ...LEVELS[i] }; if (easy) L.need = Math.ceil(L.need * .75);
+  g = { t: 0, min: 0, done: 0, scroll: 0, last: 0, streak: 0, inv: 0, shield: 0, cool: 0, shake: 0, over: 0, bong: 0, P: { x: W * .27, y: (yMin() + yMax()) / 2, vy: 0, ty: null, tx: null }, houses: [], obs: [], gifts: [], bits: [], next: {}, wind: null, bonus: 9, k: 0 };
   for (const o in L.obs) g.next[o] = 2 + L.obs[o] * (.4 + Math.random() * .6);
+  if (i === 0) g.next.bird = 9; // partenza tranquilla per provare i comandi
   g.edge = W * .5; while (g.edge < W + 300) addHouse();
 }
 
@@ -66,6 +69,14 @@ function dropGift() {
   if (mode !== 'play' && mode !== 'home' || g.cool > 0 || g.over) return;
   g.cool = .38; g.gifts.push({ x: g.P.x - 12, y: g.P.y + 22, vy: 60, a: 0, k: g.k++ % 4 }); if (mode === 'play') Sound.fx('drop');
 }
+/* In modalità Facile il regalo parte da solo, ma soltanto sotto questa quota */
+const lowLine = () => yMin() + (yMax() - yMin()) * .42;
+const hitCost = () => easy ? COST.hit / 2 : COST.hit;
+function release() { if (!easy) dropGift(); }
+function autoDrop() {
+  if (g.P.y < lowLine() || g.cool > 0) return;
+  for (const h of g.houses) if (h.want && !h.done && !h.aim && Math.abs(h.x + h.cx - landing(h.top).x) < h.cw * .3) { h.aim = 1; dropGift(); return; }
+}
 /* Punto d'impatto a una data quota, nel riferimento delle case */
 function landing(yTo) { const y0 = g.P.y + 22, t = (-60 + Math.sqrt(3600 + 2 * GRAV * Math.max(0, yTo - y0))) / GRAV; return { x: g.P.x - 12 + L.v * .75 * t, t }; }
 
@@ -76,7 +87,7 @@ function lose(min, x, y) { g.min += min; text('+' + min + ' min', x, y, '#ffd0c8
 function hurt() {
   if (g.inv > 0 || g.over) return; g.inv = 1.6;
   if (g.shield > 0) { g.shield = 0; text('Scudo rotto', g.P.x, g.P.y - 70, '#ffe28a'); Sound.fx('miss'); return; }
-  g.shake = calm ? 0 : .35; g.streak = 0; lose(COST.hit, g.P.x + 20, g.P.y - 72); burst(g.P.x + 40, g.P.y, ['#fff', '#e8354a', '#ffd06b']); if (mode === 'play') Sound.fx('hit');
+  g.shake = calm ? 0 : .35; g.streak = 0; lose(hitCost(), g.P.x + 20, g.P.y - 72); burst(g.P.x + 40, g.P.y, ['#fff', '#e8354a', '#ffd06b']); if (mode === 'play') Sound.fx('hit');
 }
 /* Distanza dai due cerchi (slitta e renna) */
 function touches(x, y, r) { const p = g.P; return Math.hypot(x - p.x, y - p.y + 14) < r + 32 || Math.hypot(x - p.x - 102, y - p.y + 10) < r + 22; }
@@ -102,10 +113,11 @@ function update(dt) {
 
   // volo
   const dy = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0), dx = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
-  if (dy) p.ty = null;
+  if (dy) p.ty = null; if (dx || dy) p.tx = null;
+  if (mode === 'play' && easy) autoDrop();
   const want = p.ty != null ? Math.max(-430, Math.min(430, (p.ty - p.y) * 9)) : dy * 370; p.vy += (want - p.vy) * Math.min(1, dt * 10);
   let push = 0; if (g.wind) { g.wind.t += dt; if (g.wind.t > 2) g.wind = null; else if (g.wind.t > 0) push = g.wind.dir * 150; }
-  p.y += (p.vy + push) * dt; if (p.ty != null) p.ty += push * .6 * dt; p.x = mode === 'home' ? W * (W < 901 ? cv.clientWidth > 560 ? .5 : .3 : .7) : Math.max(80, Math.min(W * .55, p.x + dx * 260 * dt));
+  p.y += (p.vy + push) * dt; if (p.ty != null) p.ty += push * .6 * dt; p.x = mode === 'home' ? W * (W < 901 ? cv.clientWidth > 560 ? .5 : .3 : .7) : Math.max(80, Math.min(W * .55, p.x + (p.tx != null ? Math.max(-420, Math.min(420, (p.tx - p.x) * 7)) : dx * 260) * dt));
   if (p.y < yMin()) { p.y = yMin(); p.vy = 0; } if (p.y > yMax()) { p.y = yMax(); p.vy = 0; }
 
   // case e pupazzi
@@ -137,7 +149,8 @@ function update(dt) {
     const y0 = q.y; q.vy += GRAV * dt; q.y += q.vy * dt; q.x -= v * .25 * dt; q.a += dt * 3;
     for (const h of g.houses) {
       const cx = h.x + h.cx, d = Math.abs(q.x - cx); if (q.dead) break;
-      if (y0 <= h.top && q.y >= h.top && d < h.cw / 2 + 9 && h.want && !h.done) { q.dead = 1; h.done = true; g.done++; g.streak++; burst(cx, h.top - 8, ['#ffd84f', '#fff', '#e8354a', '#5fd39a'], 18); if (mode === 'play') Sound.fx('ok');
+      if (h.want && !h.done && q.y < h.top && q.y > h.top - 120 && d < h.cw / 2 + 28) q.x += (cx - q.x) * Math.min(1, dt * 7); // scivola verso il camino
+      if (y0 <= h.top && q.y >= h.top && d < h.cw / 2 + EDGE && h.want && !h.done) { q.dead = 1; h.done = true; g.done++; g.streak++; burst(cx, h.top - 8, ['#ffd84f', '#fff', '#e8354a', '#5fd39a'], 18); if (mode === 'play') Sound.fx('ok');
         if (g.streak % 4 === 0) { g.min = Math.max(0, g.min - 2); text(g.streak + ' di fila! −2 min', cx, h.top - 50, '#d8ffd9'); }
         if (mode === 'play' && g.done >= L.need && !g.over) { g.win = true; g.over = 1.2; Sound.music(false); Sound.fx('win'); } }
       else if (q.x > h.x && q.x < h.x + h.w && q.y > G - h.h - h.rh + 6) miss(q);
@@ -160,7 +173,7 @@ function render() {
   c.save(); skyFill(c, lv, W + 20, H); c.restore();
   for (let i = 0; i < 70; i++) { const x = ((rnd(i) * (W + 40) - g.scroll * .01) % (W + 40) + W + 40) % (W + 40); c.globalAlpha = .3 + .5 * Math.abs(Math.sin(t * .8 + i)); disc(c, '#fff', x, rnd(i + 99) * H * .5, 1 + rnd(i + 7) * 1.4); } c.globalAlpha = 1;
   if (lv === 7) for (let k = 0; k < 2; k++) { c.fillStyle = k ? '#7dffc822' : '#b48cff22'; c.beginPath(); for (let x = -20; x <= W + 40; x += 40) c.lineTo(x, 90 + k * 60 + Math.sin(x / 170 + t * .3 + k) * 34); for (let x = W + 40; x >= -20; x -= 40) c.lineTo(x, 230 + k * 60 + Math.sin(x / 130 + t * .25 + k) * 40); c.fill(); }
-  const r = Math.min(84, W * .11), home = mode === 'home'; moonClock(c, W * (home ? .8 : W < 700 ? .5 : .7), home ? (W < 901 ? yMin() - 60 : 125) : yMin() > 260 ? yMin() - 70 : yMin() + 48, r, g.min);
+  const r = Math.min(84, W * .11), home = mode === 'home'; moonClock(c, W * (home ? .8 : W < 700 ? .5 : .7), home ? (W < 901 ? yMin() + 5 : 125) : yMin() > 260 ? yMin() - 70 : yMin() + 48, r, g.min);
   hills(C.far, 74, 20, .05, 24);
   const span = W + 760, lx = span - 380 - ((g.scroll * .09 + W * .22) % span); c.save(); c.translate(lx, G - 40); c.scale(.95, .95); LANDMARKS[lv](c); c.restore();
   if (lv === 2 || lv === 7) hills(C.mid, 46, 16, .2, 20); else skyline(C.mid, .2, lv * 50, 34, 96);
@@ -168,8 +181,10 @@ function render() {
   for (const o of g.obs) if (o.type === 'tower') { c.save(); c.translate(o.x, o.y); DRAW.tower(c, o, t); c.restore(); }
   for (const h of g.houses) if (h.x < W + 40) drawHouse(c, h, h.x, G, lv, t);
 
-  if (L.aim && !g.over) {
-    let end = G - 150, hit = false; for (const h of g.houses) { const d = Math.abs(h.x + h.cx - landing(h.top).x); if (d < h.w * .6) { end = h.top; hit = h.want && !h.done && d < h.cw / 2; } }
+  if (easy && mode === 'play' && !g.over) { const y = lowLine() + 34; c.globalAlpha = p.y < lowLine() ? .75 : .25; c.setLineDash([4, 14]); line(c, '#fff', 3, 0, y, W, y); c.setLineDash([]); c.globalAlpha = 1; }
+  if (!g.over && !(easy && p.y < lowLine() && mode === 'play')) {
+    let end = G - 150, hit = null; for (const h of g.houses) { const d = Math.abs(h.x + h.cx - landing(h.top).x); if (d < h.w * .6) { end = h.top; hit = h.want && !h.done && !h.aim && d < h.cw / 2 + EDGE ? h : null; } }
+    if (hit) { const x = hit.x + hit.cx, w = hit.cw / 2 + 12; c.globalAlpha = .45; poly(c, '#8dffb0', x - w, end, x + w, end, x + w + 26, end - 74, x - w - 26, end - 74); c.globalAlpha = 1; line(c, '#8dffb0', 6, x - w, G - hit.h - hit.rh, x - w, end - 5, x + w, end - 5, x + w, G - hit.h - hit.rh); }
     for (let i = 1; i < 12; i++) { const y = p.y + 22 + (end - p.y - 22) * i / 11, e = i === 11; c.globalAlpha = .85; disc(c, e ? hit ? '#5fe08f' : '#ffd84f' : '#fff', landing(y).x, y, e ? hit ? 11 : 7 : 3); }
   } c.globalAlpha = 1;
   for (const q of g.gifts) drawGift(c, q.x, q.y, q.a, q.k);
@@ -182,6 +197,11 @@ function render() {
   for (const b of g.bits) { c.globalAlpha = Math.min(1, b.life * 2); if (b.s) { c.lineWidth = 6; c.strokeStyle = '#3a0f1c'; const x = Math.max(80, Math.min(W - 80, b.x)); c.strokeText(b.s, x, b.y); c.fillStyle = b.f; c.fillText(b.s, x, b.y); } else star(c, b.f, b.x, b.y, b.r, b.life * 5); } c.globalAlpha = 1;
 }
 
+function hint() {
+  const show = mode === 'play' && lv === 0 && !g.over && g.t < 14 && g.done < 2, el = $('hint'); el.hidden = !show; if (!show) return;
+  const touch = matchMedia('(pointer:coarse)').matches, s = easy ? 'Scendi sotto la linea: i regali partono da soli' : g.t < 4 ? touch ? 'Trascina il dito per volare' : 'Muovi il mouse o usa le frecce' : touch ? 'Camino verde? Tocca lo schermo!' : 'Camino verde? Clic o Spazio!';
+  if (el.textContent !== s) el.textContent = s;
+}
 const clockText = m => m >= 60 ? '00:00' : '23:' + String(Math.floor(m)).padStart(2, '0');
 function hud() { $('count').textContent = Math.min(g.done, L.need) + '/' + L.need; $('time').textContent = clockText(g.min); $('fill').style.transform = `scaleX(${Math.max(0, 1 - g.min / 60)})`; $('clock').classList.toggle('late', g.min > 50); }
 
@@ -194,9 +214,9 @@ function card(o) {
 }
 function intro(i) {
   Sound.unlock(); Sound.music(false); mode = 'intro'; g = null; resize(); fresh(i); $('home').hidden = true; $('hud').hidden = false; hud(); const touch = matchMedia('(pointer:coarse)').matches;
-  card({ mode: 'intro', title: CITIES[i].name, body: `<p>Consegna <b>${L.need} regali</b> nei camini con la stella.</p><p>${L.tip}</p>` + (i ? '' : `<p>Un urto ti costa ${COST.hit} minuti, un regalo sprecato ${COST.miss}. Il biscotto regala 3 minuti, la campana uno scudo.</p><p>${touch ? 'Trascina il dito per volare e tocca il pulsante per lasciare un regalo.' : '<kbd>Frecce</kbd> per volare, <kbd>Spazio</kbd> per lasciare un regalo.'} La scia di puntini mostra dove cadrà: quando diventa verde, lascialo!</p>`) + (i === 3 ? '<p>Da qui in poi niente scia di mira: vai a occhio!</p>' : ''), btn: [['Decolla', play], ['Città', home]] });
+  card({ mode: 'intro', title: CITIES[i].name, body: `<p>Consegna <b>${L.need} regali</b> nei camini con la stella.</p><p>${L.tip}</p>` + (i ? '' : `<p>Un urto ti costa ${hitCost()} minuti${easy ? '' : `, un regalo sprecato ${COST.miss}`}. Il biscotto regala 3 minuti, la campana uno scudo.</p><p>${touch ? 'Trascina il dito per volare.' : 'Vola con il <b>mouse</b> o le <kbd>frecce</kbd>.'} ${easy ? 'I regali partono da soli: scendi sotto la linea tratteggiata e passa sopra i camini.' : (touch ? 'Tocca dove vuoi, anche con l’altro pollice, per lasciare un regalo.' : '<b>Clic</b> o <kbd>Spazio</kbd> per lasciare un regalo.') + ' Quando il camino si illumina di verde, è il momento!'}</p>`), btn: [['Decolla', play], ['Città', home]] });
 }
-function play() { Sound.unlock(); $('card').hidden = true; mode = 'play'; document.body.classList.add('play'); document.activeElement?.blur(); for (const k in keys) keys[k] = false; resize(); Sound.music(true); last = 0; }
+function play() { Sound.unlock(); $('card').hidden = true; mode = 'play'; document.body.classList.add('play'); document.activeElement?.blur(); drag = null; for (const k in keys) keys[k] = false; resize(); Sound.music(true); last = 0; }
 function pause() { if (mode !== 'play') return; Sound.music(false); card({ mode: 'pause', title: 'In pausa', body: `<p>${clockText(g.min)} a ${CITIES[lv].name}, ${g.done} regali su ${L.need}.</p>`, btn: [['Riprendi', play], ['Ricomincia', () => intro(lv)], ['Città', home]] }); }
 function finish() {
   const i = lv, left = Math.floor(60 - g.min);
@@ -207,6 +227,7 @@ function finish() {
 }
 function home() {
   Sound.music(false); mode = 'home'; document.body.classList.remove('play'); $('card').hidden = $('hud').hidden = true; $('home').hidden = false; selected = unlocked();
+  modeButtons();
   $('go').textContent = selected || save[0] ? 'Continua: ' + CITIES[selected].name : 'Parti';
   $('stops').innerHTML = CITIES.map((c, i) => `<button data-i="${i}" ${i > selected ? 'disabled' : ''} aria-label="${c.name}, ${i > selected ? 'bloccata' : (save[i] || 0) + ' stelle su 3'}"><canvas></canvas><span>${c.name}</span><span class="stars">${i > selected ? 'Bloccata' : stars(save[i] || 0)}</span></button>`).join('');
   $('stops').querySelectorAll('canvas').forEach(postcard); g = null; resize(); fresh(selected);
@@ -215,21 +236,34 @@ function home() {
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
   if (mode === 'play' || mode === 'home' && !calm) { if (mode === 'home') autopilot(dt); for (let i = 0; i < 2 && (mode === 'play' || mode === 'home'); i++) update(dt / 2); if (mode === 'play') hud(); }
-  render();
+  hint(); render();
 }
 
 addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'pause') play(); return; }
-  if (mode !== 'play') return; keys[e.code] = true; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.code === 'Space' && !e.repeat) dropGift();
+  if (mode !== 'play') return; keys[e.code] = true; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.code === 'Space' && !e.repeat) release();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+/* Tocco: il primo dito guida (trascinamento relativo), un secondo dito o un tocco breve lascia il regalo.
+   Mouse: la slitta segue il puntatore, il clic lascia il regalo. */
 let drag = null;
-cv.addEventListener('pointerdown', e => { if (mode !== 'play') return; if (e.pointerType === 'mouse') return dropGift(); drag = { id: e.pointerId, y: e.clientY, x: e.clientX, py: g.P.y, px: g.P.x }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
-cv.addEventListener('pointermove', e => { if (mode !== 'play' || !drag || drag.id !== e.pointerId) return; g.P.ty = Math.max(yMin(), Math.min(yMax(), drag.py + (e.clientY - drag.y) / S * 1.3)); g.P.x = Math.max(80, Math.min(W * .55, drag.px + (e.clientX - drag.x) / S)); });
-for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => { drag = null; });
-$('drop').addEventListener('pointerdown', e => { e.preventDefault(); dropGift(); });
-$('drop').addEventListener('keydown', e => { if (e.code === 'Enter') dropGift(); });
+const clampX = x => Math.max(80, Math.min(W * .55, x)), clampY = y => Math.max(yMin(), Math.min(yMax(), y));
+cv.addEventListener('pointerdown', e => {
+  if (mode !== 'play') return; e.preventDefault(); if (e.pointerType === 'mouse' || drag) return release();
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, px: g.P.x, py: g.P.y, t: performance.now(), far: 0 }; try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+});
+cv.addEventListener('pointermove', e => {
+  if (mode !== 'play') return; const p = g.P;
+  if (e.pointerType === 'mouse') { const r = cv.getBoundingClientRect(); p.tx = clampX((e.clientX - r.left) / S - 40); p.ty = clampY((e.clientY - r.top) / S); return; }
+  if (!drag || drag.id !== e.pointerId) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.far = Math.max(drag.far, Math.hypot(dx, dy));
+  if (drag.far > 8) { p.ty = clampY(drag.py + dy / S * 1.4); p.tx = clampX(drag.px + dx / S * 1.2); }
+});
+for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => {
+  if (!drag || drag.id !== e.pointerId) return; const tap = n === 'pointerup' && drag.far <= 12 && performance.now() - drag.t < 280; drag = null; if (tap && mode === 'play') release();
+});
+function modeButtons() { $('normal').setAttribute('aria-pressed', !easy); $('easy').setAttribute('aria-pressed', easy); $('about').textContent = easy ? 'I regali partono da soli: tu pensa a volare basso.' : 'Voli e scegli tu quando lasciare i regali.'; }
+for (const [id, v] of [['normal', false], ['easy', true]]) $(id).onclick = () => { easy = v; try { localStorage.setItem('bn-facile', v ? '1' : '0'); } catch (e) {} modeButtons(); };
 $('pause').onclick = pause; $('go').onclick = () => intro(selected);
 $('stops').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) intro(+b.dataset.i); };
 function soundIcon() { $('sound').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9h4l6-5v16l-6-5H3z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="${Sound.on ? 'M16 8q4 4 0 8M19 5q7 7 0 14' : 'm16 9 6 6m0-6-6 6'}"/></svg>`; $('sound').setAttribute('aria-pressed', Sound.on); }
